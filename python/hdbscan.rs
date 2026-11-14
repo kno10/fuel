@@ -1,8 +1,8 @@
 use ndarray::ArrayView2;
-use numpy::{PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray2};
+use numpy::{PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2};
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
-use pyo3::types::PyModule;
+use pyo3::types::{PyDict, PyModule};
 
 use crate::cluster::coresg::CoreSG;
 use crate::cluster::hdbscan;
@@ -222,6 +222,41 @@ macro_rules! coresg_python_api {
             fn core_distance(&self, index: usize) -> PyResult<$dtype> {
                 self.inner.core_distances.get(index).copied().ok_or_else(|| {
                     pyo3::exceptions::PyIndexError::new_err("point index out of range")
+                })
+            }
+
+            /// Compute DISCO scores using this graph's stored core distances.
+            #[pyo3(signature = (labels, noise_label=None))]
+            fn disco<'py>(
+                &self, py: Python<'py>, labels: PyReadonlyArray1<'py, i64>,
+                noise_label: Option<i64>,
+            ) -> PyResult<Py<PyAny>> {
+                let labels = labels.as_array().to_vec();
+                let graph = &self.inner;
+                let stats = crate::py_interruptible(py, || {
+                    crate::evaluation::cluster::internal::density::disco::disco_from_coresg(
+                        graph, &labels, noise_label,
+                    )
+                })?;
+                let result = PyDict::new(py);
+                result.set_item("mean", stats.mean)?;
+                result.set_item(
+                    "values",
+                    PyArray1::from_vec(py, stats.values).into_pyobject(py)?.into_any(),
+                )?;
+                result.into_py_any(py)
+            }
+
+            /// Compute the density-connectivity Dunn index from this graph.
+            fn dc_dunn<'py>(
+                &self, py: Python<'py>, labels: PyReadonlyArray1<'py, i64>,
+            ) -> PyResult<$dtype> {
+                let labels = labels.as_array().to_vec();
+                let graph = &self.inner;
+                crate::py_interruptible(py, || {
+                    crate::evaluation::cluster::internal::density::dc_dunn::dc_dunn_from_coresg(
+                        graph, &labels,
+                    )
                 })
             }
 

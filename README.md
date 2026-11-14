@@ -36,6 +36,15 @@ variance, minimum variance increase.
 Additional linkages for set-based variants: minimax, Hausdorff, medoid, minimum
 sum, minimum sum increase (HACAM).
 
+### Cluster validation
+
+Internal validation includes silhouette, Davies–Bouldin, Calinski–Harabasz,
+PBM, DBCV, and the density-based CVNN, CVDD, DC-Dunn, DCSI, DISCO, LCCV,
+S_Dbw, and VIASCKDE indices. DISCO returns per-point scores and their mean,
+uses `-1` as the default noise label, and supports either a reusable search
+index or an existing CORE-SG graph through `fuel.evaluation.cluster.disco`
+and `disco_from_coresg`. DC-Dunn supports those same hierarchy inputs.
+
 ### Outlier Detection
 
 ABOD, FastABOD, LB-ABOD, ALOCI, LOCI, COP, DB-outlier, DWOF,

@@ -4,6 +4,7 @@ import numpy as np
 from .. import _fuel as _fuel
 
 SilhouetteResult = _namedtuple('SilhouetteResult', ['mean', 'stddev', 'values'])
+DiscoResult = _namedtuple('DiscoResult', ['mean', 'values'])
 
 
 def _ensure_f64(data):
@@ -207,10 +208,94 @@ def dbcv(data, labels, *, noise_label=None):
     Density-based clustering validation (DBCV).
 
     Noise points are always merged (MergeNoise strategy).
+    DBCV uses all within-cluster pairwise distances, which CoreSG's sparse
+    graph does not retain, so the input data is required.
     """
     return _fuel.dbcv_score(
         _ensure_f64(data), _ensure_i64(labels), noise_label,
     )
+
+
+def disco(data, labels, min_points=5, *, noise_label=-1, distance='euclidean', index):
+    """DISCO internal validation using a reusable search index.
+
+    Returns per-point scores and their mean. Higher scores are better.
+    ``noise_label`` defaults to DBSCAN's ``-1``; pass ``None`` when every
+    label represents a cluster.
+    """
+    from ..search import SearchIndex, _prepare_search_index
+
+    data = _ensure_f64(data)
+    labels = _ensure_i64(labels)
+    if not isinstance(index, SearchIndex):
+        raise TypeError("index must be a reusable SearchIndex")
+    search_index = _prepare_search_index(data, index, distance=distance, priority_search=True)
+    result = _fuel.disco_score(
+        data, labels, min_points, noise_label=noise_label,
+        distance=distance, index=search_index,
+    )
+    return DiscoResult(result['mean'], result['values'])
+
+
+def disco_from_coresg(coresg, labels, *, noise_label=-1):
+    """DISCO internal validation using an existing ``fuel.cluster.CoreSG``."""
+    from ..cluster._hdbscan import CoreSG
+
+    if not isinstance(coresg, CoreSG):
+        raise TypeError("coresg must be a fuel.cluster.CoreSG instance")
+    result = coresg._inner.disco(_ensure_i64(labels), noise_label)
+    return DiscoResult(result['mean'], result['values'])
+
+
+def cvnn(data, labels, k=10, *, noise_label=None):
+    """Cluster validity based on nearest-neighbor label disagreement (lower is better)."""
+    return _fuel.cvnn_score(_ensure_f64(data), _ensure_i64(labels), k, noise_label)
+
+
+def cvdd(data, labels, n_neighbors=7):
+    """Cluster validity based on density-involved distances."""
+    return _fuel.cvdd_score(_ensure_f64(data), _ensure_i64(labels), n_neighbors)
+
+
+def dcsi(data, labels, min_points=5, *, noise_label=None):
+    """Density-based clustering separation index (higher is better)."""
+    return _fuel.dcsi_score(_ensure_f64(data), _ensure_i64(labels), min_points, noise_label)
+
+
+def lccv(data, labels, *, noise_label=None):
+    """Local core cluster validity (higher is better)."""
+    return _fuel.lccv_score(_ensure_f64(data), _ensure_i64(labels), noise_label)
+
+
+def s_dbw(data, labels, *, noise_label=None):
+    """S_Dbw validity index (lower is better)."""
+    return _fuel.s_dbw_score(_ensure_f64(data), _ensure_i64(labels), noise_label)
+
+
+def viasckde(data, labels, kernel='gaussian', bandwidth=0.05):
+    """VIASCKDE index with selectable density kernel."""
+    return _fuel.viasckde_score(_ensure_f64(data), _ensure_i64(labels), kernel, bandwidth)
+
+
+def dc_dunn(data, labels, min_points=5, *, distance='euclidean', index):
+    """Density-connectivity Dunn index using a reusable search index."""
+    from ..search import SearchIndex, _prepare_search_index
+
+    data = _ensure_f64(data)
+    if not isinstance(index, SearchIndex):
+        raise TypeError("index must be a reusable SearchIndex")
+    search_index = _prepare_search_index(data, index, distance=distance, priority_search=True)
+    return _fuel.dc_dunn_score(data, _ensure_i64(labels), min_points,
+                               distance=distance, index=search_index)
+
+
+def dc_dunn_from_coresg(coresg, labels):
+    """Density-connectivity Dunn index from an existing CoreSG graph."""
+    from ..cluster._hdbscan import CoreSG
+
+    if not isinstance(coresg, CoreSG):
+        raise TypeError("coresg must be a fuel.cluster.CoreSG instance")
+    return coresg._inner.dc_dunn(_ensure_i64(labels))
 
 
 def squared_errors(data, labels, *, noise_label=None, noise_handling='ignore'):

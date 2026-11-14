@@ -1,6 +1,6 @@
 #![allow(clippy::cast_precision_loss, clippy::too_many_lines)]
 
-use super::helpers::{NoiseHandling, euc, group_by_label, prim_mst_dense};
+use super::super::helpers::{NoiseHandling, euc, group_by_label, prim_mst_dense};
 
 /// Density-based cluster validity (DBCV) index.
 #[must_use]

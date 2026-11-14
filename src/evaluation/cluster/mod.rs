@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 pub mod external;
 pub mod internal;
 
+pub use internal::density::disco::{DiscoStats, disco, disco_from_coresg};
+
 use crate::evaluation::cluster::external::*;
 use crate::evaluation::cluster::internal::*;
 

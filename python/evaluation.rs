@@ -17,13 +17,23 @@ use crate::evaluation::cluster::internal::cophenetic::{
     cophenetic_correlation, cophenetic_distances,
 };
 use crate::evaluation::cluster::internal::davies_bouldin::davies_bouldin_index;
-use crate::evaluation::cluster::internal::dbcv::dbcv;
+use crate::evaluation::cluster::internal::density::cvdd::cvdd;
+use crate::evaluation::cluster::internal::density::cvnn::cvnn;
+use crate::evaluation::cluster::internal::density::dbcv::dbcv;
+use crate::evaluation::cluster::internal::density::dc_dunn::dc_dunn;
+use crate::evaluation::cluster::internal::density::dcsi::dcsi;
+use crate::evaluation::cluster::internal::density::disco::{DiscoStats, disco};
+use crate::evaluation::cluster::internal::density::lccv::lccv;
+use crate::evaluation::cluster::internal::density::s_dbw::s_dbw;
+use crate::evaluation::cluster::internal::density::viasckde::viasckde;
 use crate::evaluation::cluster::internal::helpers::NoiseHandling;
 use crate::evaluation::cluster::internal::neighbor_consistency::neighbor_consistency_knn;
 use crate::evaluation::cluster::internal::pbm_index::pbm_index;
 use crate::evaluation::cluster::internal::silhouette::{silhouette, simplified_silhouette};
 use crate::evaluation::cluster::internal::squared_errors::squared_errors;
 use crate::evaluation::cluster::internal::variance_ratio::variance_ratio_criterion;
+use crate::python::search::SearchIndex;
+use crate::NdArrayDatasetWithDistance;
 use crate::evaluation::outlier::average_precision::{
     adjusted_average_precision, average_precision,
 };
@@ -459,6 +469,119 @@ fn dbcv_score<'py>(
     Ok(dbcv(&d, &l, noise_label.map(|v| v as isize)))
 }
 
+// ---- internal: DISCO -------------------------------------------------------
+
+fn disco_stats_to_py<'py>(py: Python<'py>, stats: DiscoStats<f64>) -> PyResult<Py<PyAny>> {
+    let out = PyDict::new(py);
+    out.set_item("mean", stats.mean)?;
+    out.set_item("values", PyArray1::from_vec(py, stats.values).into_pyobject(py)?.into_any())?;
+    out.into_py_any(py)
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, labels, min_points=5, *, noise_label=None, distance, index))]
+fn disco_score<'py>(
+    py: Python<'py>, data: PyReadonlyArray2<'py, f64>, labels: PyReadonlyArray1<'py, i64>,
+    min_points: usize, noise_label: Option<i64>, distance: &str, index: PyRef<'_, SearchIndex>,
+) -> PyResult<Py<PyAny>> {
+    let array = data.as_array();
+    let dist_fn = super::parse_distance_fn::<f64>(distance)?;
+    let dataset = NdArrayDatasetWithDistance::with_distance(&array, dist_fn);
+    let labels = labels.as_array().to_vec();
+    let search_index = index.inner();
+    let stats = crate::py_interruptible(py, || {
+        disco(search_index, &dataset, &labels, min_points, noise_label)
+    })?;
+    disco_stats_to_py(py, stats)
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, labels, k=10, *, noise_label=None))]
+fn cvnn_score<'py>(
+    py: Python<'py>, data: PyReadonlyArray2<'py, f64>, labels: PyReadonlyArray1<'py, i64>,
+    k: usize, noise_label: Option<i64>,
+) -> PyResult<f64> {
+    let array = data.as_array();
+    let points = data_from_array(&array);
+    let labels = labels.as_array().to_vec();
+    crate::py_interruptible(py, move || cvnn(&points, &labels, k, noise_label))
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, labels, n_neighbors=7))]
+fn cvdd_score<'py>(
+    py: Python<'py>, data: PyReadonlyArray2<'py, f64>, labels: PyReadonlyArray1<'py, i64>,
+    n_neighbors: usize,
+) -> PyResult<f64> {
+    let array = data.as_array();
+    let points = data_from_array(&array);
+    let labels = labels.as_array().to_vec();
+    crate::py_interruptible(py, move || cvdd(&points, &labels, n_neighbors))
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, labels, min_points=5, *, noise_label=None))]
+fn dcsi_score<'py>(
+    py: Python<'py>, data: PyReadonlyArray2<'py, f64>, labels: PyReadonlyArray1<'py, i64>,
+    min_points: usize, noise_label: Option<i64>,
+) -> PyResult<f64> {
+    let array = data.as_array();
+    let points = data_from_array(&array);
+    let labels = labels.as_array().to_vec();
+    crate::py_interruptible(py, move || dcsi(&points, &labels, min_points, noise_label))
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, labels, *, noise_label=None))]
+fn lccv_score<'py>(
+    py: Python<'py>, data: PyReadonlyArray2<'py, f64>, labels: PyReadonlyArray1<'py, i64>,
+    noise_label: Option<i64>,
+) -> PyResult<f64> {
+    let array = data.as_array();
+    let points = data_from_array(&array);
+    let labels = labels.as_array().to_vec();
+    crate::py_interruptible(py, move || lccv(&points, &labels, noise_label))
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, labels, *, noise_label=None))]
+fn s_dbw_score<'py>(
+    py: Python<'py>, data: PyReadonlyArray2<'py, f64>, labels: PyReadonlyArray1<'py, i64>,
+    noise_label: Option<i64>,
+) -> PyResult<f64> {
+    let array = data.as_array();
+    let points = data_from_array(&array);
+    let labels = labels.as_array().to_vec();
+    crate::py_interruptible(py, move || s_dbw(&points, &labels, noise_label))
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, labels, kernel="gaussian", bandwidth=0.05))]
+fn viasckde_score<'py>(
+    py: Python<'py>, data: PyReadonlyArray2<'py, f64>, labels: PyReadonlyArray1<'py, i64>,
+    kernel: &str, bandwidth: f64,
+) -> PyResult<f64> {
+    let array = data.as_array();
+    let points = data_from_array(&array);
+    let labels = labels.as_array().to_vec();
+    let kernel = kernel.to_owned();
+    crate::py_interruptible(py, move || viasckde(&points, &labels, &kernel, bandwidth))
+}
+
+#[pyfunction]
+#[pyo3(signature = (data, labels, min_points=5, *, distance, index))]
+fn dc_dunn_score<'py>(
+    py: Python<'py>, data: PyReadonlyArray2<'py, f64>, labels: PyReadonlyArray1<'py, i64>,
+    min_points: usize, distance: &str, index: PyRef<'_, SearchIndex>,
+) -> PyResult<f64> {
+    let array = data.as_array();
+    let dist_fn = super::parse_distance_fn::<f64>(distance)?;
+    let dataset = NdArrayDatasetWithDistance::with_distance(&array, dist_fn);
+    let labels = labels.as_array().to_vec();
+    let search_index = index.inner();
+    crate::py_interruptible(py, move || dc_dunn(search_index, &dataset, &labels, min_points))
+}
+
 // ---- cophenetic distances / correlation ------------------------------------
 
 /// Compute pairwise cophenetic distances from a scipy-style linkage matrix.
@@ -647,6 +770,14 @@ pub fn register<'py>(m: &'py Bound<'py, PyModule>) -> PyResult<()> {
     m.add_wrapped(wrap_pyfunction!(neighbor_consistency))?;
     m.add_wrapped(wrap_pyfunction!(pbm))?;
     m.add_wrapped(wrap_pyfunction!(dbcv_score))?;
+    m.add_wrapped(wrap_pyfunction!(disco_score))?;
+    m.add_wrapped(wrap_pyfunction!(cvnn_score))?;
+    m.add_wrapped(wrap_pyfunction!(cvdd_score))?;
+    m.add_wrapped(wrap_pyfunction!(dcsi_score))?;
+    m.add_wrapped(wrap_pyfunction!(lccv_score))?;
+    m.add_wrapped(wrap_pyfunction!(s_dbw_score))?;
+    m.add_wrapped(wrap_pyfunction!(viasckde_score))?;
+    m.add_wrapped(wrap_pyfunction!(dc_dunn_score))?;
     m.add_wrapped(wrap_pyfunction!(cophenetic_distance_vector))?;
     m.add_wrapped(wrap_pyfunction!(cophenetic_corr))?;
     m.add_wrapped(wrap_pyfunction!(outlier_auroc))?;
