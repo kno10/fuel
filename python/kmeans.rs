@@ -9,7 +9,7 @@ use rand::SeedableRng;
 use rand::distr::{Distribution, StandardUniform};
 use rand_pcg::Pcg32;
 
-use crate::cluster::kmeans::init::{FirstK, Initialization, KGeometricPP, KMeansPP, RandomSample};
+use crate::cluster::kmeans::init::{AssumptionFreeKMC2, FirstK, Initialization, KGeometricPP, KMeansPP, RandomSample, Subsample};
 use crate::cluster::kmeans::util::Centers;
 use crate::{Float, NdArrayDataset, cluster};
 
@@ -77,16 +77,21 @@ pub struct KMeansParams {
     /// Initialization method: 'random', 'first', 'kmeans++', 'kgeometric++',
     /// or a 2-D numpy array of shape (k, d) for fixed initial centers.
     pub init: Option<Py<PyAny>>,
+    /// Markov chain length for k-MC2 initialization.
+    pub init_m: usize,
+    /// Sample size for subsampled k-means++ initialization.
+    pub init_sample_size: Option<usize>,
 }
 
 #[pymethods]
 impl KMeansParams {
     #[new]
-    #[pyo3(signature = (k, max_iter=300, tol=1e-4, seed=None, init=None))]
+    #[pyo3(signature = (k, max_iter=300, tol=1e-4, seed=None, init=None, init_m=10, init_sample_size=None))]
     pub fn new(
-        k: usize, max_iter: usize, tol: f64, seed: Option<u64>, init: Option<Py<PyAny>>,
+        k: usize, max_iter: usize, tol: f64, seed: Option<u64>, init: Option<Py<PyAny>>, init_m: usize,
+        init_sample_size: Option<usize>,
     ) -> Self {
-        Self { k, max_iter, tol, seed, init }
+        Self { k, max_iter, tol, seed, init, init_m, init_sample_size }
     }
 }
 
@@ -100,6 +105,8 @@ where
     KMeansPP(KMeansPP<N, Pcg32>),
     KGeometricPP(KGeometricPP<N, Pcg32>),
     Fixed(Centers<N>),
+    SubsampleKMeansPP(Subsample<N, KMeansPP<N, Pcg32>, Pcg32>),
+    KMC2(AssumptionFreeKMC2<Pcg32>),
 }
 
 impl<N> InitMethod<N>
@@ -107,29 +114,34 @@ where
     N: Float + Copy + AddAssign + SubAssign + MulAssign + Sum + Element,
     StandardUniform: Distribution<N>,
 {
-    fn from_str(init: &str, seed: u64) -> PyResult<Self> {
+    fn from_str(init: &str, seed: u64, sample_size: usize, init_m: usize) -> PyResult<Self> {
         match init {
             "random" => Ok(InitMethod::Random(RandomSample::new(Pcg32::seed_from_u64(seed)))),
             "first" => Ok(InitMethod::First(FirstK::new())),
             "kmeans++" => Ok(InitMethod::KMeansPP(KMeansPP::new(Pcg32::seed_from_u64(seed)))),
+            "subsample_kmeans++" => Ok(InitMethod::SubsampleKMeansPP(Subsample::new(
+                KMeansPP::new(Pcg32::seed_from_u64(seed)), sample_size, Pcg32::seed_from_u64(seed ^ 0x9e3779b97f4a7c15),
+            ))),
+            "k-mc2" | "kmc2" => Ok(InitMethod::KMC2(AssumptionFreeKMC2::new(init_m, Pcg32::seed_from_u64(seed)))),
             "kgeometric++" => {
                 Ok(InitMethod::KGeometricPP(KGeometricPP::new(Pcg32::seed_from_u64(seed))))
             }
             other => Err(PyValueError::new_err(format!(
-                "unknown initialization method '{}', valid options are 'random', 'first', 'kmeans++', 'kgeometric++'",
+                "unknown initialization method '{}', valid options are 'random', 'first', 'kmeans++', 'subsample_kmeans++', 'k-mc2', 'kgeometric++'",
                 other
             ))),
         }
     }
 
     pub(super) fn parse<'py>(
-        py: Python<'py>, init: Option<Py<PyAny>>, k: usize, d: usize, seed: Option<u64>,
+        py: Python<'py>, init: Option<Py<PyAny>>, k: usize, d: usize, seed: Option<u64>, init_m: usize,
+        init_sample_size: Option<usize>,
     ) -> PyResult<Self> {
         let seed = seed.unwrap_or(0);
         if let Some(init) = init {
             let init = init.as_ref().as_any();
             if let Ok(init_str) = init.extract::<&str>(py) {
-                return InitMethod::from_str(init_str, seed);
+                return InitMethod::from_str(init_str, seed, init_sample_size.unwrap_or_else(|| 10usize.saturating_mul(k)), init_m);
             }
 
             let arr = init
@@ -153,7 +165,7 @@ where
             return Ok(InitMethod::Fixed(centers));
         }
 
-        InitMethod::from_str("random", seed)
+        InitMethod::from_str("random", seed, init_sample_size.unwrap_or_else(|| 10usize.saturating_mul(k)), init_m)
     }
 }
 
@@ -169,6 +181,8 @@ where
             InitMethod::KMeansPP(km) => km.uses_distances(),
             InitMethod::KGeometricPP(km) => km.uses_distances(),
             InitMethod::Fixed(_) => false,
+            InitMethod::SubsampleKMeansPP(s) => s.uses_distances(),
+            InitMethod::KMC2(s) => <AssumptionFreeKMC2<Pcg32> as Initialization<N>>::uses_distances(s),
         }
     }
 
@@ -186,6 +200,8 @@ where
                     cent.center_mut(i).copy_from_slice(fixed.center(i));
                 }
             }
+            InitMethod::SubsampleKMeansPP(s) => s.init(data, cent, k),
+            InitMethod::KMC2(s) => s.init(data, cent, k),
         }
     }
 
@@ -205,6 +221,8 @@ where
                     cent.center_mut(i).copy_from_slice(fixed.center(i));
                 }
             }
+            InitMethod::SubsampleKMeansPP(s) => s.init_with_distances(data, cent, k, callback),
+            InitMethod::KMC2(s) => s.init_with_distances(data, cent, k, callback),
         }
     }
 }
@@ -224,6 +242,8 @@ macro_rules! variant_call {
                 k,
                 array.ncols(),
                 params.seed,
+                params.init_m,
+                params.init_sample_size,
             )?;
             let tol = <$dtype as Float>::cast(params.tol);
             let res = crate::py_interruptible(py, move || {
@@ -257,6 +277,8 @@ macro_rules! variant_call_steps {
                 k,
                 array.ncols(),
                 params.seed,
+                params.init_m,
+                params.init_sample_size,
             )?;
             let tol = <$dtype as Float>::cast(params.tol);
             let res = crate::py_interruptible(py, move || {
@@ -290,6 +312,8 @@ macro_rules! variant_call_p {
                 k,
                 array.ncols(),
                 params.seed,
+                params.init_m,
+                params.init_sample_size,
             )?;
             let tol = <$dtype as Float>::cast(params.tol);
             let res = crate::py_interruptible(py, move || {
@@ -324,6 +348,8 @@ macro_rules! variant_call_pp {
                 k,
                 array.ncols(),
                 params.seed,
+                params.init_m,
+                params.init_sample_size,
             )?;
             let tol = <$dtype as Float>::cast(params.tol);
             let res = crate::py_interruptible(py, move || {
@@ -358,6 +384,8 @@ macro_rules! variant_call_alpha {
                 k,
                 array.ncols(),
                 params.seed,
+                params.init_m,
+                params.init_sample_size,
             )?;
             let tol = <$dtype as Float>::cast(params.tol);
             let res = crate::py_interruptible(py, move || {
@@ -413,6 +441,23 @@ variant_call!(simp_elkan_f64, simp_elkan, f64, result_to_py_f64);
 variant_call!(simp_hamerly_f32, simp_hamerly, f32, result_to_py_f32);
 variant_call!(simp_hamerly_f64, simp_hamerly, f64, result_to_py_f64);
 
+macro_rules! minibatch_call {
+    ($name:ident, $dtype:ty, $result_fn:ident) => {
+        #[pyfunction]
+        fn $name<'py>(py: Python<'py>, data: PyReadonlyArray2<'py, $dtype>, params: &KMeansParams, batch_size: usize) -> PyResult<Py<PyAny>> {
+            let array = data.as_array();
+            let dataset = NdArrayDataset::new(&array);
+            let k = params.k;
+            let mut init = InitMethod::parse(py, params.init.as_ref().map(|x| x.clone_ref(py)), k, array.ncols(), params.seed, params.init_m, params.init_sample_size)?;
+            let mut rng = Pcg32::seed_from_u64(params.seed.unwrap_or(0));
+            let res = crate::py_interruptible(py, move || cluster::kmeans::minibatch::<$dtype, _, _, _>(&dataset, k, &mut init, params.max_iter, batch_size, &mut rng).map_err(|e| format!("{e:?}")))?;
+            $result_fn(py, res)
+        }
+    };
+}
+minibatch_call!(minibatch_f32, f32, result_to_py_f32);
+minibatch_call!(minibatch_f64, f64, result_to_py_f64);
+
 fn result_to_py_fuzzy<'py, N>(
     py: Python<'py>, centers: ndarray::Array2<N>, membership: ndarray::Array2<N>,
     assignments: Vec<usize>, iterations: usize, loss: N,
@@ -440,6 +485,8 @@ fn fuzzy_lloyd_f32<'py>(
         k,
         array.ncols(),
         params.seed,
+        params.init_m,
+        params.init_sample_size,
     )?;
     let (centers, membership, assignments, iterations, loss) =
         crate::py_interruptible(py, move || {
@@ -467,6 +514,8 @@ fn fuzzy_lloyd_f64<'py>(
         k,
         array.ncols(),
         params.seed,
+        params.init_m,
+        params.init_sample_size,
     )?;
     let (centers, membership, assignments, iterations, loss) =
         crate::py_interruptible(py, move || {
@@ -483,6 +532,8 @@ fn fuzzy_lloyd_f64<'py>(
 
 pub fn register<'py>(m: &'py Bound<'py, PyModule>) -> PyResult<()> {
     m.add_class::<KMeansParams>()?;
+    m.add_wrapped(wrap_pyfunction!(minibatch_f32))?;
+    m.add_wrapped(wrap_pyfunction!(minibatch_f64))?;
     m.add_wrapped(wrap_pyfunction!(lloyd_f32))?;
     m.add_wrapped(wrap_pyfunction!(lloyd_f64))?;
     m.add_wrapped(wrap_pyfunction!(elkan_f32))?;

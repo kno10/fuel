@@ -94,13 +94,16 @@ def _build_kmeans_result(result):
     return result
 
 
-def _make_kmeans_params(k, max_iter=300, tol=1e-4, seed=None, init=None):
+def _make_kmeans_params(k, max_iter=300, tol=1e-4, seed=None, init=None, init_m=10,
+                        init_sample_size=None):
     return _fuel.KMeansParams(
         k,
         max_iter=max_iter,
         tol=tol,
         seed=seed,
         init=init,
+        init_m=init_m,
+        init_sample_size=init_sample_size,
     )
 
 _KMEANS_VARIANTS = {
@@ -121,11 +124,13 @@ _KMEANS_VARIANTS = {
     'hartigan_wong_quick': (_fuel.hartigan_wong_quick_f32, _fuel.hartigan_wong_quick_f64),
     'macqueen':            (_fuel.macqueen_f32,            _fuel.macqueen_f64),
     'kmedians':            (_fuel.kmedians_f32,            _fuel.kmedians_f64),
+    'minibatch':           (_fuel.minibatch_f32,           _fuel.minibatch_f64),
 }
 
 
 def kmeans(data, *, k, variant='simp_elkan', max_iter=300, tol=0,
-           seed=None, init=None):
+           seed=None, init=None, init_m=10, init_sample_size=None,
+           batch_size=1024):
     """K-means clustering (Euclidean space).
 
     Parameters
@@ -134,7 +139,7 @@ def kmeans(data, *, k, variant='simp_elkan', max_iter=300, tol=0,
         Input data matrix.
     k : int
         Number of clusters.
-    variant : {'lloyd', 'lloyd_blas', 'lloyd_naive', 'elkan', 'simp_elkan',
+    variant : {'lloyd', 'lloyd_blas', 'lloyd_naive', 'elkan', 'simp_elkan', 'minibatch',
                'hamerly', 'simp_hamerly', 'exponion', 'shallot',
                'hartigan_wong', 'hartigan_wong_quick', 'macqueen',
                'kmedians'}, default 'simp_elkan'
@@ -146,11 +151,17 @@ def kmeans(data, *, k, variant='simp_elkan', max_iter=300, tol=0,
         requires actual convergence.
     seed : int or None, default None
         Optional RNG seed for reproducibility.
+    init_m : int, default 10
+        Markov chain length when ``init='k-mc2'``.
+    init_sample_size : int or None, default None
+        Number of points used by subsampled k-means++ initialization. Defaults
+        to ``10 * k``. The sample size is capped at the number of input points.
     init : str, ndarray, or None, default None
         Initialization method. Supported values are:
         - 'random'
         - 'first'
         - 'kmeans++'
+        - 'k-mc2' (assumption-free k-MC2)
         - 'kgeometric++'
         - a 2-D NumPy array of shape (k, d) for fixed initial centers.
 
@@ -160,14 +171,19 @@ def kmeans(data, *, k, variant='simp_elkan', max_iter=300, tol=0,
         Named result object with `centers`, `labels`, `n_iter`, `inertia`,
         and `inertia_bound`.
     """
+    if init is None and hasattr(data, 'shape') and data.shape[0] > 1000 * k:
+        init = 'subsample_kmeans++'
     params = _make_kmeans_params(k, max_iter=max_iter, tol=tol,
-                                 seed=seed, init=init)
+                                 seed=seed, init=init, init_m=init_m,
+                                 init_sample_size=init_sample_size)
     v = variant.lower()
     if v not in _KMEANS_VARIANTS:
         raise ValueError(
             f"unknown kmeans variant '{variant}'. Valid: {sorted(_KMEANS_VARIANTS)}"
         )
     f32_fn, f64_fn = _KMEANS_VARIANTS[v]
+    if v == 'minibatch':
+        return _build_kmeans_result(_call(f32_fn, f64_fn, data, params, batch_size))
     return _build_kmeans_result(_call(f32_fn, f64_fn, data, params))
 
 
@@ -192,6 +208,8 @@ def kmedians(data, *, k, max_iter=300, tol=0, seed=None, init=None):
         - 'random'
         - 'first'
         - 'kmeans++'
+        - 'subsample_kmeans++' (used by default above 1000 * k points)
+        - 'k-mc2' for assumption-free k-MC2 initialization
         - 'kgeometric++'
         - a 2-D NumPy array of shape (k, d) for fixed initial centers.
 

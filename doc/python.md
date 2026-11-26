@@ -201,10 +201,16 @@ The input must be a dense ndarray.
 
 **Variants:** `lloyd`, `lloyd_blas`, `lloyd_naive`, `elkan`, `simp_elkan`
 (`simplified_elkan`), `hamerly`, `simp_hamerly` (`simplified_hamerly`),
-`exponion`, `shallot`, `hartigan_wong`, `hartigan_wong_quick`, `macqueen`.
+`exponion`, `shallot`, `hartigan_wong`, `hartigan_wong_quick`, `macqueen`,
+`minibatch`. For `minibatch`, `batch_size` (default `1024`) controls the number
+of points sampled per update round; final labels and inertia cover the full input.
 
-**`init`:** `'random'`, `'first'`, `'kmeans++'`, `'kgeometric++'`, or a
-`(k, d)` ndarray of fixed initial centers.
+**`init`:** `'random'`, `'first'`, `'kmeans++'`, `'k-mc2'`, `'kgeometric++'`, or a
+`(k, d)` ndarray of fixed initial centers. With `init=None`, inputs larger than
+`1000 * k` points use k-means++ on a uniformly sampled subset; its size is
+configurable with `init_sample_size` (default
+`10 * k`, capped at the number of input points). For assumption-free k-MC2,
+set `init='k-mc2'`; `init_m` (default `10`) sets the Markov chain length.
 
 ---
 

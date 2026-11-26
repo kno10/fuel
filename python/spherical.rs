@@ -22,6 +22,8 @@ macro_rules! variant_call {
                 k,
                 array.ncols(),
                 params.seed,
+                params.init_m,
+                params.init_sample_size,
             )?;
             let tol = <$dtype as crate::Float>::cast(params.tol);
             let res = py
@@ -53,6 +55,8 @@ macro_rules! variant_call_sparse {
                 k,
                 dataset.dims(),
                 params.seed,
+                params.init_m,
+                params.init_sample_size,
             )?;
             let tol = <$dtype as crate::Float>::cast(params.tol);
             let res = py

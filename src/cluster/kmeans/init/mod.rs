@@ -1,8 +1,10 @@
 pub mod first;
 pub mod kgeometricpp;
+pub mod kmc2;
 pub mod kmeanspp;
 /// Initialization API for k-means
 pub mod random;
+pub mod subsample;
 
 use std::ops::{AddAssign, MulAssign, SubAssign};
 
@@ -34,8 +36,10 @@ where
 // re-export convenient types
 pub use first::FirstK;
 pub use kgeometricpp::KGeometricPP;
+pub use kmc2::AssumptionFreeKMC2;
 pub use kmeanspp::KMeansPP;
 pub use random::RandomSample;
+pub use subsample::Subsample;
 
 #[cfg(test)]
 mod tests {
