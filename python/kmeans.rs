@@ -379,6 +379,7 @@ macro_rules! variant_call_pp {
                     tol,
                     gamma,
                     alpha,
+                    params.seed.unwrap_or(0),
                 )
                 .map_err(|e| format!("{e:?}"))
             })?;
