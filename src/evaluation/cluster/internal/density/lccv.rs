@@ -18,7 +18,9 @@ pub fn lccv<L: PrimInt>(
     let order: Vec<Vec<usize>> = (0..n)
         .map(|i| {
             let mut row: Vec<usize> = (0..n).filter(|&j| j != i).collect();
-            row.sort_unstable_by(|&a, &b| distance[i][a].total_cmp(&distance[i][b]).then(a.cmp(&b)));
+            row.sort_unstable_by(|&a, &b| {
+                distance[i][a].total_cmp(&distance[i][b]).then(a.cmp(&b))
+            });
             row
         })
         .collect();
@@ -115,11 +117,8 @@ pub fn lccv<L: PrimInt>(
     // possible comparison group, matching the reference behavior.
     let mut local_cores_by_label = Vec::with_capacity(core_groups.len());
     for (label, _) in core_groups.drain(..) {
-        let members: Vec<usize> = local_cores
-            .iter()
-            .copied()
-            .filter(|&point| labels[point] == label)
-            .collect();
+        let members: Vec<usize> =
+            local_cores.iter().copied().filter(|&point| labels[point] == label).collect();
         local_cores_by_label.push((label, members));
     }
 
@@ -146,7 +145,9 @@ pub fn lccv<L: PrimInt>(
         let b = local_cores_by_label
             .iter()
             .filter(|(other_label, cores)| *other_label != label && !cores.is_empty())
-            .map(|(_, cores)| cores.iter().map(|&other| graph[point][other]).sum::<f64>() / cores.len() as f64)
+            .map(|(_, cores)| {
+                cores.iter().map(|&other| graph[point][other]).sum::<f64>() / cores.len() as f64
+            })
             .fold(f64::INFINITY, f64::min);
         let denom = a.max(b);
         if b.is_finite() && denom > 0.0 {
@@ -155,4 +156,3 @@ pub fn lccv<L: PrimInt>(
     }
     Ok(weighted_sum / n as f64)
 }
-

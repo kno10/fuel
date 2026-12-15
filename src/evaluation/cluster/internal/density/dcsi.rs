@@ -106,4 +106,3 @@ fn mst_max_edge(points: &[usize], distances: &[Vec<f64>]) -> f64 {
     }
     max_edge
 }
-

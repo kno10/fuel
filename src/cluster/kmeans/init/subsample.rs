@@ -30,7 +30,8 @@ where
     fn uses_distances(&self) -> bool { false }
 
     fn init<A>(&mut self, data: &A, cent: &mut Centers<N>, k: usize)
-    where A: Dataset<N>,
+    where
+        A: Dataset<N>,
     {
         let n = data.nrows();
         let size = self.sample_size.max(k).min(n);
@@ -46,8 +47,11 @@ where
         self.initializer.init(&sample, cent, k);
     }
 
-    fn init_with_distances<A, F>(&mut self, data: &A, cent: &mut Centers<N>, k: usize, _callback: Option<F>)
-    where A: Dataset<N>, F: FnMut(usize, usize, N),
+    fn init_with_distances<A, F>(
+        &mut self, data: &A, cent: &mut Centers<N>, k: usize, _callback: Option<F>,
+    ) where
+        A: Dataset<N>,
+        F: FnMut(usize, usize, N),
     {
         self.init(data, cent, k);
     }

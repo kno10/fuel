@@ -63,7 +63,9 @@ where
         let step_alpha = if labels_changed { current_alpha } else { N::one() };
         let mut max_shift_sq = N::zero();
         for cluster in 0..k {
-            if sizes[cluster] == 0 { continue; }
+            if sizes[cluster] == 0 {
+                continue;
+            }
             let inv_size = N::from(sizes[cluster]).unwrap().recip();
             let mut cluster_shift_sq = N::zero();
             for (center, &sum) in centers.center_mut(cluster).iter_mut().zip(sums.center(cluster)) {

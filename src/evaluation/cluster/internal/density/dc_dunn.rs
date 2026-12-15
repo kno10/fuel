@@ -97,4 +97,3 @@ fn dc_dunn_from_hierarchy<F: Float, L: PrimInt>(
     }
     Ok(min_inter / max_intra)
 }
-

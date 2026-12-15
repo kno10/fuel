@@ -1,5 +1,5 @@
-use rand::rngs::StdRng;
 use rand::SeedableRng;
+use rand::rngs::StdRng;
 use rand_distr::{Distribution, StandardNormal};
 
 use crate::outlier::common::OutlierResult;
@@ -23,11 +23,7 @@ impl<F: Float> Histogram<F> {
 
         // The reference implementation evaluates D=2..floor(n/log(n)).
         let n = values.len();
-        let dmax = if n > 1 {
-            ((n as f64) / (n as f64).ln()).floor() as usize
-        } else {
-            1
-        };
+        let dmax = if n > 1 { ((n as f64) / (n as f64).ln()).floor() as usize } else { 1 };
         let mut best_bins = requested_bins.unwrap_or(1usize);
         let mut best_criterion = f64::NEG_INFINITY;
         if requested_bins.is_none() && dmax >= 2 {
@@ -76,7 +72,7 @@ impl<F: Float> Histogram<F> {
                 .floor()
                 .to_usize()
                 .unwrap_or(0))
-                .min(self.densities.len() - 1)
+            .min(self.densities.len() - 1)
         } else {
             0
         };
@@ -132,14 +128,15 @@ where
             .collect();
         let norm = projection.iter().map(|x| *x * *x).sum::<F>().sqrt();
         if norm > F::zero() {
-            for x in &mut projection { *x /= norm; }
+            for x in &mut projection {
+                *x /= norm;
+            }
         } else {
             projection[0] = F::one();
         }
 
-        let projected: Vec<F> = (0..n)
-            .map(|i| F::vec_dot(data.point(i), &projection, dims))
-            .collect();
+        let projected: Vec<F> =
+            (0..n).map(|i| F::vec_dot(data.point(i), &projection, dims)).collect();
         let histogram = Histogram::fit(&projected, n_bins);
         let k = projections.len() + 1;
         for (i, &x) in projected.iter().enumerate() {
@@ -155,8 +152,7 @@ where
         let divisor = F::from_usize(k).unwrap_or(F::one());
         let current_mean: Vec<F> = cumulative_scores.iter().map(|x| *x / divisor).collect();
         if let Some(previous) = previous_mean.as_ref() {
-            let change = current_mean.iter().zip(previous)
-                .map(|(a, b)| (*a - *b).abs()).sum::<F>();
+            let change = current_mean.iter().zip(previous).map(|(a, b)| (*a - *b).abs()).sum::<F>();
             if k == 2 {
                 first_change = change;
             } else if first_change > F::zero() && change / first_change < tau {
@@ -164,7 +160,9 @@ where
             }
         }
         previous_mean = Some(current_mean);
-        if projections.len() >= 1000 { break; }
+        if projections.len() >= 1000 {
+            break;
+        }
     }
 
     let scores: Vec<F> = cumulative_scores

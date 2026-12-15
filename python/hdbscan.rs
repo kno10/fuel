@@ -235,7 +235,9 @@ macro_rules! coresg_python_api {
                 let graph = &self.inner;
                 let stats = crate::py_interruptible(py, || {
                     crate::evaluation::cluster::internal::density::disco::disco_from_coresg(
-                        graph, &labels, noise_label,
+                        graph,
+                        &labels,
+                        noise_label,
                     )
                 })?;
                 let result = PyDict::new(py);

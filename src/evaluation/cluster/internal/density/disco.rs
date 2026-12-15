@@ -112,9 +112,12 @@ where
         return Ok(DiscoStats { mean: F::zero(), values: vec![F::zero(); n] });
     }
 
-    let node_count = n.checked_mul(2).and_then(|v| v.checked_sub(1))
+    let node_count = n
+        .checked_mul(2)
+        .and_then(|v| v.checked_sub(1))
         .ok_or_else(|| "DISCO hierarchy size overflow".to_string())?;
-    let cells = cluster_count.checked_mul(node_count)
+    let cells = cluster_count
+        .checked_mul(node_count)
         .ok_or_else(|| "DISCO cluster-by-hierarchy size overflow".to_string())?;
     let mut counts = vec![0usize; cells];
     let mut noise_counts = vec![0usize; node_count];
@@ -157,10 +160,10 @@ where
             let offset = cluster * node_count;
             let left_count = counts[offset + left];
             let right_count = counts[offset + right];
-            sums[offset + left] = sums[offset + parent]
-                + weight * F::from_usize(right_count).unwrap_or(F::zero());
-            sums[offset + right] = sums[offset + parent]
-                + weight * F::from_usize(left_count).unwrap_or(F::zero());
+            sums[offset + left] =
+                sums[offset + parent] + weight * F::from_usize(right_count).unwrap_or(F::zero());
+            sums[offset + right] =
+                sums[offset + parent] + weight * F::from_usize(left_count).unwrap_or(F::zero());
             if right_count > 0 {
                 min_cluster_distance[offset + left] =
                     min_cluster_distance[offset + parent].min(weight);
@@ -225,23 +228,21 @@ where
         let mut far = F::infinity();
         for cluster in 0..cluster_count {
             sparse = sparse.min(relative_gap(core, max_core[cluster]));
-            far = far.min(relative_gap(min_cluster_distance[cluster * node_count + point], max_core[cluster]));
+            far = far.min(relative_gap(
+                min_cluster_distance[cluster * node_count + point],
+                max_core[cluster],
+            ));
         }
         values[point] = sparse.min(far);
     }
 
-    let mean = values.iter().copied().sum::<F>()
-        / F::from_usize(n).unwrap_or(F::one());
+    let mean = values.iter().copied().sum::<F>() / F::from_usize(n).unwrap_or(F::one());
     Ok(DiscoStats { mean, values })
 }
 
 fn silhouette_component<F: Float>(a: F, b: F) -> F {
     let denominator = a.max(b);
-    if !b.is_finite() || denominator == F::zero() {
-        F::zero()
-    } else {
-        (b - a) / denominator
-    }
+    if !b.is_finite() || denominator == F::zero() { F::zero() } else { (b - a) / denominator }
 }
 
 fn relative_gap<F: Float>(a: F, b: F) -> F {
@@ -259,16 +260,16 @@ mod tests {
     use rand::rngs::StdRng;
 
     use super::{disco, disco_from_coresg};
+    use crate::TableWithDistance;
     use crate::cluster::coresg::coresg;
     use crate::distance::Euclidean;
     use crate::search::vptree::VPTree;
-    use crate::TableWithDistance;
 
-    fn sample() -> Vec<Vec<f64>> {
-        vec![vec![0.0], vec![1.0], vec![10.0], vec![11.0]]
+    fn sample() -> Vec<Vec<f64>> { vec![vec![0.0], vec![1.0], vec![10.0], vec![11.0]] }
+
+    fn close(a: f64, b: f64) {
+        assert!((a - b).abs() < 1e-12, "{a} != {b}");
     }
-
-    fn close(a: f64, b: f64) { assert!((a - b).abs() < 1e-12, "{a} != {b}"); }
 
     #[test]
     fn disco_matches_simple_two_cluster_reference() {
@@ -277,7 +278,9 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(7);
         let tree = VPTree::<f64>::new(&data, 2, &mut rng);
         let result = disco(&tree, &data, &[0_i32, 0, 1, 1], 2, None).unwrap();
-        for score in result.values { close(score, 8.0 / 9.0); }
+        for score in result.values {
+            close(score, 8.0 / 9.0);
+        }
         close(result.mean, 8.0 / 9.0);
     }
 
@@ -323,7 +326,9 @@ mod tests {
         let expected = disco(&tree, &data, &labels, 2, None).unwrap();
         let actual = disco_from_coresg(&graph, &labels, None).unwrap();
         close(actual.mean, expected.mean);
-        for (a, b) in actual.values.iter().zip(expected.values) { close(*a, b); }
+        for (a, b) in actual.values.iter().zip(expected.values) {
+            close(*a, b);
+        }
     }
 
     #[test]

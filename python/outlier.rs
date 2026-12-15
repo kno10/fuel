@@ -403,16 +403,14 @@ macro_rules! loda {
         #[pyfunction]
         #[pyo3(signature = (data, tau=0.01, *, n_bins=None, n_projections=None, seed=None))]
         fn $name<'py>(
-            py: Python<'py>, data: PyReadonlyArray2<'py, $dtype>, tau: f64,
-            n_bins: Option<usize>, n_projections: Option<usize>, seed: Option<u64>,
+            py: Python<'py>, data: PyReadonlyArray2<'py, $dtype>, tau: f64, n_bins: Option<usize>,
+            n_projections: Option<usize>, seed: Option<u64>,
         ) -> PyResult<Py<PyAny>> {
             let array = data.as_array();
             let dataset = NdArrayDataset::new(&array);
             let tau = tau as $dtype;
             let result = crate::py_interruptible(py, || {
-                outlier::loda::<_, $dtype>(
-                    &dataset, tau, n_bins, n_projections, seed.unwrap_or(0),
-                )
+                outlier::loda::<_, $dtype>(&dataset, tau, n_bins, n_projections, seed.unwrap_or(0))
             })?;
             result_to_py_outlier(py, result)
         }

@@ -9,7 +9,9 @@ use rand::SeedableRng;
 use rand::distr::{Distribution, StandardUniform};
 use rand_pcg::Pcg32;
 
-use crate::cluster::kmeans::init::{AssumptionFreeKMC2, FirstK, Initialization, KGeometricPP, KMeansPP, RandomSample, Subsample};
+use crate::cluster::kmeans::init::{
+    AssumptionFreeKMC2, FirstK, Initialization, KGeometricPP, KMeansPP, RandomSample, Subsample,
+};
 use crate::cluster::kmeans::util::Centers;
 use crate::{Float, NdArrayDataset, cluster};
 
@@ -88,8 +90,8 @@ impl KMeansParams {
     #[new]
     #[pyo3(signature = (k, max_iter=300, tol=1e-4, seed=None, init=None, init_m=10, init_sample_size=None))]
     pub fn new(
-        k: usize, max_iter: usize, tol: f64, seed: Option<u64>, init: Option<Py<PyAny>>, init_m: usize,
-        init_sample_size: Option<usize>,
+        k: usize, max_iter: usize, tol: f64, seed: Option<u64>, init: Option<Py<PyAny>>,
+        init_m: usize, init_sample_size: Option<usize>,
     ) -> Self {
         Self { k, max_iter, tol, seed, init, init_m, init_sample_size }
     }
@@ -120,9 +122,13 @@ where
             "first" => Ok(InitMethod::First(FirstK::new())),
             "kmeans++" => Ok(InitMethod::KMeansPP(KMeansPP::new(Pcg32::seed_from_u64(seed)))),
             "subsample_kmeans++" => Ok(InitMethod::SubsampleKMeansPP(Subsample::new(
-                KMeansPP::new(Pcg32::seed_from_u64(seed)), sample_size, Pcg32::seed_from_u64(seed ^ 0x9e3779b97f4a7c15),
+                KMeansPP::new(Pcg32::seed_from_u64(seed)),
+                sample_size,
+                Pcg32::seed_from_u64(seed ^ 0x9e3779b97f4a7c15),
             ))),
-            "k-mc2" | "kmc2" => Ok(InitMethod::KMC2(AssumptionFreeKMC2::new(init_m, Pcg32::seed_from_u64(seed)))),
+            "k-mc2" | "kmc2" => {
+                Ok(InitMethod::KMC2(AssumptionFreeKMC2::new(init_m, Pcg32::seed_from_u64(seed))))
+            }
             "kgeometric++" => {
                 Ok(InitMethod::KGeometricPP(KGeometricPP::new(Pcg32::seed_from_u64(seed))))
             }
@@ -134,14 +140,19 @@ where
     }
 
     pub(super) fn parse<'py>(
-        py: Python<'py>, init: Option<Py<PyAny>>, k: usize, d: usize, seed: Option<u64>, init_m: usize,
-        init_sample_size: Option<usize>,
+        py: Python<'py>, init: Option<Py<PyAny>>, k: usize, d: usize, seed: Option<u64>,
+        init_m: usize, init_sample_size: Option<usize>,
     ) -> PyResult<Self> {
         let seed = seed.unwrap_or(0);
         if let Some(init) = init {
             let init = init.as_ref().as_any();
             if let Ok(init_str) = init.extract::<&str>(py) {
-                return InitMethod::from_str(init_str, seed, init_sample_size.unwrap_or_else(|| 10usize.saturating_mul(k)), init_m);
+                return InitMethod::from_str(
+                    init_str,
+                    seed,
+                    init_sample_size.unwrap_or_else(|| 10usize.saturating_mul(k)),
+                    init_m,
+                );
             }
 
             let arr = init
@@ -165,7 +176,12 @@ where
             return Ok(InitMethod::Fixed(centers));
         }
 
-        InitMethod::from_str("random", seed, init_sample_size.unwrap_or_else(|| 10usize.saturating_mul(k)), init_m)
+        InitMethod::from_str(
+            "random",
+            seed,
+            init_sample_size.unwrap_or_else(|| 10usize.saturating_mul(k)),
+            init_m,
+        )
     }
 }
 
@@ -182,7 +198,9 @@ where
             InitMethod::KGeometricPP(km) => km.uses_distances(),
             InitMethod::Fixed(_) => false,
             InitMethod::SubsampleKMeansPP(s) => s.uses_distances(),
-            InitMethod::KMC2(s) => <AssumptionFreeKMC2<Pcg32> as Initialization<N>>::uses_distances(s),
+            InitMethod::KMC2(s) => {
+                <AssumptionFreeKMC2<Pcg32> as Initialization<N>>::uses_distances(s)
+            }
         }
     }
 
@@ -463,8 +481,15 @@ macro_rules! jancey_call {
             let tol = <$dtype as Float>::cast(params.tol);
             let res = crate::py_interruptible(py, move || {
                 cluster::kmeans::jancey::<$dtype, _, _>(
-                    &dataset, k, &mut init, params.max_iter, tol, alpha, decay,
-                ).map_err(|e| format!("{e:?}"))
+                    &dataset,
+                    k,
+                    &mut init,
+                    params.max_iter,
+                    tol,
+                    alpha,
+                    decay,
+                )
+                .map_err(|e| format!("{e:?}"))
             })?;
             $result_fn(py, res)
         }
@@ -476,13 +501,34 @@ jancey_call!(jancey_f64, f64, result_to_py_f64);
 macro_rules! minibatch_call {
     ($name:ident, $dtype:ty, $result_fn:ident) => {
         #[pyfunction]
-        fn $name<'py>(py: Python<'py>, data: PyReadonlyArray2<'py, $dtype>, params: &KMeansParams, batch_size: usize) -> PyResult<Py<PyAny>> {
+        fn $name<'py>(
+            py: Python<'py>, data: PyReadonlyArray2<'py, $dtype>, params: &KMeansParams,
+            batch_size: usize,
+        ) -> PyResult<Py<PyAny>> {
             let array = data.as_array();
             let dataset = NdArrayDataset::new(&array);
             let k = params.k;
-            let mut init = InitMethod::parse(py, params.init.as_ref().map(|x| x.clone_ref(py)), k, array.ncols(), params.seed, params.init_m, params.init_sample_size)?;
+            let mut init = InitMethod::parse(
+                py,
+                params.init.as_ref().map(|x| x.clone_ref(py)),
+                k,
+                array.ncols(),
+                params.seed,
+                params.init_m,
+                params.init_sample_size,
+            )?;
             let mut rng = Pcg32::seed_from_u64(params.seed.unwrap_or(0));
-            let res = crate::py_interruptible(py, move || cluster::kmeans::minibatch::<$dtype, _, _, _>(&dataset, k, &mut init, params.max_iter, batch_size, &mut rng).map_err(|e| format!("{e:?}")))?;
+            let res = crate::py_interruptible(py, move || {
+                cluster::kmeans::minibatch::<$dtype, _, _, _>(
+                    &dataset,
+                    k,
+                    &mut init,
+                    params.max_iter,
+                    batch_size,
+                    &mut rng,
+                )
+                .map_err(|e| format!("{e:?}"))
+            })?;
             $result_fn(py, res)
         }
     };

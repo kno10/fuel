@@ -17,7 +17,10 @@ pub fn viasckde<L: PrimInt>(
         return Ok(0.0);
     }
     let kernel = kernel.to_ascii_lowercase();
-    if !matches!(kernel.as_str(), "gaussian" | "tophat" | "epanechnikov" | "exponential" | "linear" | "cosine") {
+    if !matches!(
+        kernel.as_str(),
+        "gaussian" | "tophat" | "epanechnikov" | "exponential" | "linear" | "cosine"
+    ) {
         return Err("unknown VIASCKDE kernel".into());
     }
 
@@ -29,7 +32,13 @@ pub fn viasckde<L: PrimInt>(
                     let r = euclidean(point, other) / bandwidth;
                     match kernel.as_str() {
                         "gaussian" => (-0.5 * r * r).exp(),
-                        "tophat" => if r <= 1.0 { 1.0 } else { 0.0 },
+                        "tophat" => {
+                            if r <= 1.0 {
+                                1.0
+                            } else {
+                                0.0
+                            }
+                        }
                         "epanechnikov" => (1.0 - r * r).max(0.0),
                         "exponential" => (-r).exp(),
                         "linear" => (1.0 - r).max(0.0),
@@ -80,4 +89,3 @@ pub fn viasckde<L: PrimInt>(
     }
     Ok(if total_points == 0 { 0.0 } else { weighted_score / total_points as f64 })
 }
-

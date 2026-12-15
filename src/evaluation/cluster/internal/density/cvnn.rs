@@ -54,4 +54,3 @@ pub fn cvnn<L: PrimInt>(
     }
     Ok(compactness + separation)
 }
-

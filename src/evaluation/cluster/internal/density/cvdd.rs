@@ -60,9 +60,7 @@ pub fn cvdd<L: PrimInt>(
     let normalized: Vec<f64> = density.iter().map(|d| d / max_density).collect();
     let involved: Vec<Vec<f64>> = (0..n)
         .map(|i| {
-            (0..n)
-                .map(|j| connectivity[i][j] * (normalized[i] * normalized[j]).sqrt())
-                .collect()
+            (0..n).map(|j| connectivity[i][j] * (normalized[i] * normalized[j]).sqrt()).collect()
         })
         .collect();
 
@@ -99,4 +97,3 @@ pub fn cvdd<L: PrimInt>(
     }
     Ok(if total_compactness == 0.0 { 0.0 } else { total_separation / total_compactness })
 }
-

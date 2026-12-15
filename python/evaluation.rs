@@ -5,6 +5,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyModule};
 
+use crate::NdArrayDatasetWithDistance;
 use crate::cluster::hierarchical::MergeHistory;
 use crate::evaluation::cluster::external::contingency_table::ClusterContingencyTable;
 use crate::evaluation::cluster::external::{
@@ -32,8 +33,6 @@ use crate::evaluation::cluster::internal::pbm_index::pbm_index;
 use crate::evaluation::cluster::internal::silhouette::{silhouette, simplified_silhouette};
 use crate::evaluation::cluster::internal::squared_errors::squared_errors;
 use crate::evaluation::cluster::internal::variance_ratio::variance_ratio_criterion;
-use crate::python::search::SearchIndex;
-use crate::NdArrayDatasetWithDistance;
 use crate::evaluation::outlier::average_precision::{
     adjusted_average_precision, average_precision,
 };
@@ -47,6 +46,7 @@ use crate::evaluation::outlier::precision_at_k::{
 use crate::evaluation::outlier::precision_recall_curve::{adjusted_auprc, auprc, pr_curve};
 use crate::evaluation::outlier::precision_recall_gain::{adjusted_auprgc, prg_auc};
 use crate::evaluation::outlier::receiver_operating_curve::{adjusted_auroc, auroc};
+use crate::python::search::SearchIndex;
 
 // ---- helpers ---------------------------------------------------------------
 

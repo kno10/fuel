@@ -28,25 +28,34 @@ pub fn s_dbw<L: PrimInt>(
     for (_, members) in &groups {
         let mut mean = vec![0.0; dims];
         for &i in members {
-            for d in 0..dims { mean[d] += data[i][d]; }
+            for d in 0..dims {
+                mean[d] += data[i][d];
+            }
         }
-        for value in &mut mean { *value /= members.len() as f64; }
+        for value in &mut mean {
+            *value /= members.len() as f64;
+        }
         let std = (0..dims)
-            .map(|d| (members.iter().map(|&i| (data[i][d] - mean[d]).powi(2)).sum::<f64>()
-                / members.len() as f64).sqrt())
+            .map(|d| {
+                (members.iter().map(|&i| (data[i][d] - mean[d]).powi(2)).sum::<f64>()
+                    / members.len() as f64)
+                    .sqrt()
+            })
             .collect::<Vec<_>>();
         let std_norm = norm(&std);
         cluster_norms.push(std_norm);
         scat_sum += std_norm;
-        centers.push(*members.iter().min_by(|&&a, &&b| {
-            euclidean(&data[a], &mean).total_cmp(&euclidean(&data[b], &mean))
-        }).expect("cluster is nonempty"));
+        centers.push(
+            *members
+                .iter()
+                .min_by(|&&a, &&b| {
+                    euclidean(&data[a], &mean).total_cmp(&euclidean(&data[b], &mean))
+                })
+                .expect("cluster is nonempty"),
+        );
     }
-    let scatter = if global_norm == 0.0 {
-        0.0
-    } else {
-        scat_sum / (global_norm * groups.len() as f64)
-    };
+    let scatter =
+        if global_norm == 0.0 { 0.0 } else { scat_sum / (global_norm * groups.len() as f64) };
 
     let radius = (cluster_norms.iter().sum::<f64>().sqrt()) / groups.len() as f64;
     let density = groups
@@ -59,13 +68,24 @@ pub fn s_dbw<L: PrimInt>(
     let mut density_between = 0.0;
     for i in 0..groups.len() {
         for j in 0..groups.len() {
-            if i == j { continue; }
+            if i == j {
+                continue;
+            }
             let midpoint: Vec<f64> = data[centers[i]]
-                .iter().zip(&data[centers[j]]).map(|(a, b)| (a + b) / 2.0).collect();
-            let count = groups[i].1.iter().chain(&groups[j].1)
-                .filter(|&&point| euclidean(&data[point], &midpoint) <= radius).count();
+                .iter()
+                .zip(&data[centers[j]])
+                .map(|(a, b)| (a + b) / 2.0)
+                .collect();
+            let count = groups[i]
+                .1
+                .iter()
+                .chain(&groups[j].1)
+                .filter(|&&point| euclidean(&data[point], &midpoint) <= radius)
+                .count();
             let denom = density[i].max(density[j]);
-            if denom > 0 { density_between += count as f64 / denom as f64; }
+            if denom > 0 {
+                density_between += count as f64 / denom as f64;
+            }
         }
     }
     density_between /= (groups.len() * (groups.len() - 1)) as f64;
@@ -73,4 +93,3 @@ pub fn s_dbw<L: PrimInt>(
 }
 
 fn norm(vector: &[f64]) -> f64 { vector.iter().map(|x| x * x).sum::<f64>().sqrt() }
-

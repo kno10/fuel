@@ -21,9 +21,7 @@ pub(super) fn validate_data_labels<L: PrimInt>(
     Ok(())
 }
 
-pub(super) fn groups<L: PrimInt>(
-    labels: &[L], noise_label: Option<L>,
-) -> Vec<(L, Vec<usize>)> {
+pub(super) fn groups<L: PrimInt>(labels: &[L], noise_label: Option<L>) -> Vec<(L, Vec<usize>)> {
     let mut grouped = BTreeMap::<L, Vec<usize>>::new();
     for (i, &label) in labels.iter().enumerate() {
         if noise_label != Some(label) {
@@ -63,4 +61,3 @@ pub(super) fn nearest_neighbors(distances: &[Vec<f64>], k: usize) -> Vec<Vec<usi
         })
         .collect()
 }
-
