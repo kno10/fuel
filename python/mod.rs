@@ -150,6 +150,7 @@ mod outlier;
 mod search;
 mod sparse;
 mod spherical;
+mod topicmodel;
 
 #[pymodule]
 #[pyo3(module = "fuel", name = "_fuel")]
@@ -181,5 +182,6 @@ fn _fuel<'py>(_py: Python<'py>, m: &'py Bound<'py, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(_compute_pairwise_distances_condensed_f64, m)?,
     )?;
     kmedoids::register(m)?;
+    topicmodel::register(m)?;
     Ok(())
 }

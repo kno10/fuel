@@ -6,6 +6,7 @@
 
 pub mod scalar;
 pub mod tests;
+pub mod truncated_svd;
 
 #[cfg(all(feature = "simd", target_arch = "x86_64"))]
 pub mod avx2;
@@ -37,6 +38,8 @@ const PARALLEL_PAIRWISE_N_THRESHOLD: usize = 1 << 15; // 32k points
 /// Minimum n for the parallel path in `vec_row_sqdist` (1 center vs n points).
 #[cfg(feature = "parallel")]
 pub(crate) const PARALLEL_ROW_THRESHOLD: usize = 1 << 10; // 1024 points
+
+pub use truncated_svd::{truncated_svd, TruncatedSvd};
 
 // ---------------------------------------------------------------------------
 // VecOps impls - back-end selected at monomorphisation, zero runtime overhead
