@@ -202,8 +202,11 @@ The input must be a dense ndarray.
 **Variants:** `lloyd`, `lloyd_blas`, `lloyd_naive`, `elkan`, `simp_elkan`
 (`simplified_elkan`), `hamerly`, `simp_hamerly` (`simplified_hamerly`),
 `exponion`, `shallot`, `hartigan_wong`, `hartigan_wong_quick`, `macqueen`,
-`minibatch`. For `minibatch`, `batch_size` (default `1024`) controls the number
-of points sampled per update round; final labels and inertia cover the full input.
+`minibatch`, `jancey`. For `minibatch`, `batch_size` (default `1024`) controls
+the number of points sampled per update round; final labels and inertia cover
+the full input. Jancey uses `alpha=2.0` and `decay=0.9` by default, moving alpha
+toward 1 by multiplying its distance from 1 by `decay` each iteration. When
+assignments stabilize, Jancey uses alpha 1 for the final mean update.
 
 **`init`:** `'random'`, `'first'`, `'kmeans++'`, `'k-mc2'`, `'kgeometric++'`, or a
 `(k, d)` ndarray of fixed initial centers. With `init=None`, inputs larger than

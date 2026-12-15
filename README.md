@@ -16,7 +16,7 @@ Python bindings are provided via [PyO3](https://pyo3.rs) and
 
 | Family | Variants |
 |---|---|
-| **k-means** | Standard (Lloyd), Hamerly, Elkan, simplified Hamerly, simplified Elkan, Exponion, Shallot, Hartigan-Wong, MacQueen, trimmed |
+| **k-means** | Standard (Lloyd), Hamerly, Elkan, simplified Hamerly, simplified Elkan, Exponion, Shallot, Hartigan-Wong, MacQueen, Jancey, mini-batch, trimmed |
 | **k-medians** | standard iterative |
 | **k-geometric-medians** | iterative, simplified Hamerly, kGeometric |
 | **k-medoids** | PAM, FastPAM, FasterPAM, Alternating (k-means style) |

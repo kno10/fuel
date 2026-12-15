@@ -441,6 +441,38 @@ variant_call!(simp_elkan_f64, simp_elkan, f64, result_to_py_f64);
 variant_call!(simp_hamerly_f32, simp_hamerly, f32, result_to_py_f32);
 variant_call!(simp_hamerly_f64, simp_hamerly, f64, result_to_py_f64);
 
+macro_rules! jancey_call {
+    ($name:ident, $dtype:ty, $result_fn:ident) => {
+        #[pyfunction]
+        fn $name<'py>(
+            py: Python<'py>, data: PyReadonlyArray2<'py, $dtype>, params: &KMeansParams,
+            alpha: $dtype, decay: $dtype,
+        ) -> PyResult<Py<PyAny>> {
+            let array = data.as_array();
+            let k = params.k;
+            let dataset = NdArrayDataset::new(&array);
+            let mut init = InitMethod::parse(
+                py,
+                params.init.as_ref().map(|x| x.clone_ref(py)),
+                k,
+                array.ncols(),
+                params.seed,
+                params.init_m,
+                params.init_sample_size,
+            )?;
+            let tol = <$dtype as Float>::cast(params.tol);
+            let res = crate::py_interruptible(py, move || {
+                cluster::kmeans::jancey::<$dtype, _, _>(
+                    &dataset, k, &mut init, params.max_iter, tol, alpha, decay,
+                ).map_err(|e| format!("{e:?}"))
+            })?;
+            $result_fn(py, res)
+        }
+    };
+}
+jancey_call!(jancey_f32, f32, result_to_py_f32);
+jancey_call!(jancey_f64, f64, result_to_py_f64);
+
 macro_rules! minibatch_call {
     ($name:ident, $dtype:ty, $result_fn:ident) => {
         #[pyfunction]
@@ -534,6 +566,8 @@ pub fn register<'py>(m: &'py Bound<'py, PyModule>) -> PyResult<()> {
     m.add_class::<KMeansParams>()?;
     m.add_wrapped(wrap_pyfunction!(minibatch_f32))?;
     m.add_wrapped(wrap_pyfunction!(minibatch_f64))?;
+    m.add_wrapped(wrap_pyfunction!(jancey_f32))?;
+    m.add_wrapped(wrap_pyfunction!(jancey_f64))?;
     m.add_wrapped(wrap_pyfunction!(lloyd_f32))?;
     m.add_wrapped(wrap_pyfunction!(lloyd_f64))?;
     m.add_wrapped(wrap_pyfunction!(elkan_f32))?;

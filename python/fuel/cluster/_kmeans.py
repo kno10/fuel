@@ -125,12 +125,13 @@ _KMEANS_VARIANTS = {
     'macqueen':            (_fuel.macqueen_f32,            _fuel.macqueen_f64),
     'kmedians':            (_fuel.kmedians_f32,            _fuel.kmedians_f64),
     'minibatch':           (_fuel.minibatch_f32,           _fuel.minibatch_f64),
+    'jancey':              (_fuel.jancey_f32,              _fuel.jancey_f64),
 }
 
 
 def kmeans(data, *, k, variant='simp_elkan', max_iter=300, tol=0,
            seed=None, init=None, init_m=10, init_sample_size=None,
-           batch_size=1024):
+           batch_size=1024, alpha=2.0, decay=0.9):
     """K-means clustering (Euclidean space).
 
     Parameters
@@ -142,7 +143,7 @@ def kmeans(data, *, k, variant='simp_elkan', max_iter=300, tol=0,
     variant : {'lloyd', 'lloyd_blas', 'lloyd_naive', 'elkan', 'simp_elkan', 'minibatch',
                'hamerly', 'simp_hamerly', 'exponion', 'shallot',
                'hartigan_wong', 'hartigan_wong_quick', 'macqueen',
-               'kmedians'}, default 'simp_elkan'
+               'kmedians', 'jancey'}, default 'simp_elkan'
         Algorithm variant.
     max_iter : int, default 300
         Maximum number of iterations.
@@ -156,6 +157,11 @@ def kmeans(data, *, k, variant='simp_elkan', max_iter=300, tol=0,
     init_sample_size : int or None, default None
         Number of points used by subsampled k-means++ initialization. Defaults
         to ``10 * k``. The sample size is capped at the number of input points.
+    alpha : float, default 2.0
+        Jancey reflection factor. Must be at least 1; 2 gives classic reflection.
+    decay : float, default 0.9
+        Jancey decay factor in [0, 1]. Each iteration updates alpha as
+        ``1 + (alpha - 1) * decay``.
     init : str, ndarray, or None, default None
         Initialization method. Supported values are:
         - 'random'
@@ -184,6 +190,8 @@ def kmeans(data, *, k, variant='simp_elkan', max_iter=300, tol=0,
     f32_fn, f64_fn = _KMEANS_VARIANTS[v]
     if v == 'minibatch':
         return _build_kmeans_result(_call(f32_fn, f64_fn, data, params, batch_size))
+    if v == 'jancey':
+        return _build_kmeans_result(_call(f32_fn, f64_fn, data, params, alpha, decay))
     return _build_kmeans_result(_call(f32_fn, f64_fn, data, params))
 
 

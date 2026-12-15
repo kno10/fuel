@@ -41,8 +41,12 @@ def benchmark_sklearn(X, init_centers, algorithm="lloyd", n_clusters=10):
     return elapsed
 
 
-def benchmark_fuel(X, init_centers, variant="simp_hamerly", n_clusters=10):
-    print("Running fuel kmeans", variant)
+def benchmark_fuel(
+    X, init_centers=None, variant="simp_hamerly", n_clusters=10,
+    init_m=10, batch_size=1024,
+):
+    init = init_centers if init_centers is not None else "k-mc2"
+    print(f"Running fuel kmeans {variant} init={init if isinstance(init, str) else 'provided centers'}")
     start = time.perf_counter()
     result = kmeans(
         X,
@@ -51,7 +55,9 @@ def benchmark_fuel(X, init_centers, variant="simp_hamerly", n_clusters=10):
         max_iter=300,
         tol=0,
         seed=42,
-        init=init_centers,
+        init=init,
+        init_m=init_m,
+        batch_size=batch_size,
     )
     elapsed = time.perf_counter() - start
     import fuel
@@ -79,6 +85,9 @@ def main():
     benchmark_fuel(X, init_centers, variant="lloyd_blas")
     benchmark_fuel(X, init_centers, variant="lloyd")
     benchmark_fuel(X, init_centers, variant="lloyd_naive")
+    benchmark_fuel(X, init_centers, variant="jancey")
+    benchmark_fuel(X, init_centers, variant="minibatch", batch_size=1024)
+    benchmark_fuel(X, variant="lloyd", init_m=10)
 
 
 if __name__ == "__main__":
