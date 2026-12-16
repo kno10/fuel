@@ -71,16 +71,20 @@ Several estimators (MLE, TLE, GED, Zipf, ABID, RABID, ...).
 Build and install the Python package in your current environment:
 
 ```bash
-maturin develop --release --features python,openblas-system
+maturin develop --release --features python
 ```
 
-The following BLAS variants can be used:
+If necessary, use `pip install maturin` to install the build system.
+
+The following BLAS variants can be chosen as features:
 
 - `openblas-system` is supposed to use existing libopenblas
 - `openblas` is supposed to compile OpenBLAS (this will take much longer once)
 - `accelerate` uses the OSX Accelerate library
 
-or install the packaged version using
+Fuel will default to `accelerate` on OSX and `openblas-system` on Linux.
+
+You can also install the packaged version using
 ```sh
 pip install pyfuel
 ```
